@@ -1,12 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/legacy.dart';
-import 'package:kalimati/core/providers/package_provider.dart';
+import 'package:kalimati/core/providers/selected_package_provider.dart';
 import 'unscramble_controller.dart';
 import 'unscramble_state.dart';
 
 final selectedSentencesProvider = Provider<List<String>>((ref) {
-  final selectedPackage =
-      ref.watch(packageNotifierProvider).value?.selectedPackage;
+  final selectedPackage = ref.watch(selectedPackageProvider);
 
   final sentences = <String>[];
   if (selectedPackage != null) {
@@ -21,7 +19,6 @@ final selectedSentencesProvider = Provider<List<String>>((ref) {
 });
 
 final unscrambleGameProvider =
-    StateNotifierProvider<UnscrambleGameController, UnscrambleGameState>((ref) {
-  final sentences = ref.watch(selectedSentencesProvider);
-  return UnscrambleGameController(sentences);
-});
+    NotifierProvider<UnscrambleGameController, UnscrambleGameState>(() {
+      return UnscrambleGameController();
+    });

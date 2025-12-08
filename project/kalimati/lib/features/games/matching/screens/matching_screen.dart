@@ -8,7 +8,7 @@ import 'package:kalimati/core/entities/definition.dart';
 import 'package:kalimati/features/games/game_providers.dart';
 import 'package:kalimati/features/games/matching/providers/matching_providers.dart';
 import 'package:kalimati/features/games/matching/widgets/matching_widgets.dart';
-import 'package:kalimati/core/providers/package_provider.dart';
+import 'package:kalimati/core/providers/selected_package_provider.dart';
 
 class MatchingScreen extends ConsumerStatefulWidget {
   const MatchingScreen({super.key});
@@ -52,7 +52,7 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen>
 
   @override
   Widget build(BuildContext context) {
-    final pkg = ref.watch(packageNotifierProvider).value?.selectedPackage;
+    final pkg = ref.watch(selectedPackageProvider);
     final myPackageKey = (pkg?.packageId.toString() ?? pkg?.title ?? 'unknown')
         .trim();
 

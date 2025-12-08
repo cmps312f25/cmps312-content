@@ -1,13 +1,31 @@
-import 'package:flutter_riverpod/legacy.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:kalimati/core/providers/selected_package_provider.dart';
 import 'unscramble_state.dart';
 
-class UnscrambleGameController extends StateNotifier<UnscrambleGameState> {
-  UnscrambleGameController(List<String> sentences)
-      : super(_initialState(sentences));
+class UnscrambleGameController extends Notifier<UnscrambleGameState> {
+  @override
+  UnscrambleGameState build() {
+    // Get sentences from selected package
+    final selectedPackage = ref.watch(selectedPackageProvider);
+
+    final sentences = <String>[];
+    if (selectedPackage != null) {
+      for (final w in selectedPackage.words) {
+        for (final s in w.sentences) {
+          final t = s.text.trim();
+          if (t.isNotEmpty) sentences.add(t);
+        }
+      }
+    }
+
+    return _initialState(sentences);
+  }
 
   static UnscrambleGameState _initialState(List<String> sentences) {
     final idx = 0;
-    final target = _cleanSentenceToWords(sentences.isEmpty ? '' : sentences[idx]);
+    final target = _cleanSentenceToWords(
+      sentences.isEmpty ? '' : sentences[idx],
+    );
     final pool = List<String>.from(target)..shuffle();
     final limit = _computeHintLimit(target.length);
     return UnscrambleGameState(
@@ -121,7 +139,8 @@ class UnscrambleGameController extends StateNotifier<UnscrambleGameState> {
   void validateAttempt() {
     final attempt = state.chosenWords.join(' ').toLowerCase().trim();
     final target = state.correctWords.join(' ').toLowerCase().trim();
-    final status = (attempt == target &&
+    final status =
+        (attempt == target &&
             state.chosenWords.length == state.correctWords.length)
         ? AttemptStatus.correct
         : AttemptStatus.incorrect;

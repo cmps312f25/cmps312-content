@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kalimati/core/entities/learning_package.dart';
 import 'package:kalimati/core/entities/enum/level_filter.dart';
-import 'package:kalimati/core/providers/package_provider.dart';
+import 'package:kalimati/core/providers/selected_package_provider.dart';
 import 'package:uuid/uuid.dart';
 
 class PackageEditor extends ConsumerStatefulWidget {
@@ -71,7 +71,7 @@ class _PackageEditorState extends ConsumerState<PackageEditor> {
     );
     try {
       await ref
-          .read(packageNotifierProvider.notifier)
+          .read(selectedPackageProvider.notifier)
           .updateSelectedPackage(updated);
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -100,7 +100,10 @@ class _PackageEditorState extends ConsumerState<PackageEditor> {
         const SizedBox(height: 4),
         Text(
           helper,
-          style: TextStyle(fontSize: 12, color: Colors.black.withOpacity(0.6)),
+          style: TextStyle(
+            fontSize: 12,
+            color: Colors.black.withValues(alpha: 0.6),
+          ),
         ),
       ],
       const SizedBox(height: 8),
@@ -110,140 +113,133 @@ class _PackageEditorState extends ConsumerState<PackageEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final packageAsync = ref.watch(packageNotifierProvider);
-    return packageAsync.when(
-      data: (data) {
-        final pkg = data.selectedPackage;
-        if (pkg == null) {
-          return Scaffold(
-            appBar: AppBar(title: const Text('Edit Package')),
-            body: const Center(
-              child: Text('Select or create a package before editing details.'),
-            ),
-          );
-        }
-        _seedFields(pkg);
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text('Edit Package'),
-            actions: [
-              TextButton(
-                onPressed: _isSaving ? null : () => _handleSave(pkg),
-                child: _isSaving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text(
-                        'Save',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-              ),
-            ],
+    final pkg = ref.watch(selectedPackageProvider);
+    if (pkg == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Edit Package')),
+        body: const Center(
+          child: Text('Select or create a package before editing details.'),
+        ),
+      );
+    }
+    _seedFields(pkg);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Edit Package'),
+        actions: [
+          TextButton(
+            onPressed: _isSaving ? null : () => _handleSave(pkg),
+            child: _isSaving
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text(
+                    'Save',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
           ),
-          body: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _field(
-                    'Title',
-                    TextFormField(
-                      controller: _titleController,
-                      decoration: const InputDecoration(
-                        hintText: 'Enter a descriptive package title',
-                      ),
-                      validator: (v) => (v == null || v.trim().isEmpty)
-                          ? 'Title is required'
-                          : null,
-                    ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _field(
+                'Title',
+                TextFormField(
+                  controller: _titleController,
+                  decoration: const InputDecoration(
+                    hintText: 'Enter a descriptive package title',
                   ),
-                  const SizedBox(height: 20),
-                  _field(
-                    'Description',
-                    TextFormField(
-                      controller: _descriptionController,
-                      minLines: 3,
-                      maxLines: 5,
-                      decoration: const InputDecoration(
-                        hintText: 'Summarize what this package covers',
-                      ),
-                    ),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Title is required'
+                      : null,
+                ),
+              ),
+              const SizedBox(height: 20),
+              _field(
+                'Description',
+                TextFormField(
+                  controller: _descriptionController,
+                  minLines: 3,
+                  maxLines: 5,
+                  decoration: const InputDecoration(
+                    hintText: 'Summarize what this package covers',
                   ),
-                  const SizedBox(height: 20),
-                  _field(
-                    'Category',
-                    TextFormField(
-                      controller: _categoryController,
-                      decoration: const InputDecoration(
-                        hintText: 'Category name',
-                      ),
-                    ),
-                    helper:
-                        'Use a single category to help organize packages (e.g. "Food" or "Travel").',
-                  ),
-                  const SizedBox(height: 20),
-                  _field(
-                    'Level',
-                    DropdownButtonFormField<LevelFilter>(
-                      value: _selectedLevel,
-                      items: LevelFilter.values
-                          .map(
-                            (level) => DropdownMenuItem(
-                              value: level,
-                              child: Text(
-                                level == LevelFilter.all
-                                    ? 'Not set'
-                                    : level.label,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (val) => setState(
-                        () => _selectedLevel = val ?? LevelFilter.all,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  _field(
-                    'Icon URL',
-                    TextFormField(
-                      controller: _iconUrlController,
-                      decoration: const InputDecoration(
-                        hintText: 'https://example.com/icon.png',
-                      ),
-                    ),
-                    helper: 'Provide an image URL to represent this package.',
-                  ),
-                  const SizedBox(height: 12),
-                  ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: _iconUrlController,
-                    builder: (_, value, __) {
-                      final trimmed = value.text.trim();
-                      if (trimmed.isEmpty) return const SizedBox.shrink();
-                      return Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade100,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: Colors.grey.withOpacity(0.3),
+                ),
+              ),
+              const SizedBox(height: 20),
+              _field(
+                'Category',
+                TextFormField(
+                  controller: _categoryController,
+                  decoration: const InputDecoration(hintText: 'Category name'),
+                ),
+                helper:
+                    'Use a single category to help organize packages (e.g. "Food" or "Travel").',
+              ),
+              const SizedBox(height: 20),
+              _field(
+                'Level',
+                DropdownButtonFormField<LevelFilter>(
+                  initialValue: _selectedLevel,
+                  items: LevelFilter.values
+                      .map(
+                        (level) => DropdownMenuItem(
+                          value: level,
+                          child: Text(
+                            level == LevelFilter.all ? 'Not set' : level.label,
                           ),
                         ),
-                        child: Row(
-                          children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: Image.network(
-                                trimmed,
-                                width: 64,
-                                height: 64,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Container(
+                      )
+                      .toList(),
+                  onChanged: (val) =>
+                      setState(() => _selectedLevel = val ?? LevelFilter.all),
+                ),
+              ),
+              const SizedBox(height: 20),
+              _field(
+                'Icon URL',
+                TextFormField(
+                  controller: _iconUrlController,
+                  decoration: const InputDecoration(
+                    hintText: 'https://example.com/icon.png',
+                  ),
+                ),
+                helper: 'Provide an image URL to represent this package.',
+              ),
+              const SizedBox(height: 12),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _iconUrlController,
+                builder: (_, value, _) {
+                  final trimmed = value.text.trim();
+                  if (trimmed.isEmpty) return const SizedBox.shrink();
+                  return Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade100,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Colors.grey.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Image.network(
+                            trimmed,
+                            width: 64,
+                            height: 64,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) =>
+                                Container(
                                   width: 64,
                                   height: 64,
                                   color: Colors.grey.shade200,
@@ -251,69 +247,61 @@ class _PackageEditorState extends ConsumerState<PackageEditor> {
                                     Icons.broken_image_outlined,
                                   ),
                                 ),
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Text(
-                                trimmed,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: Colors.black.withOpacity(0.7),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 32),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.green.shade50,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Metadata summary',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Current version: v${pkg.version}',
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                        Text(
-                          'Words in package: ${pkg.words.length}',
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                        Text(
-                          'Package ID: ${pkg.packageId.isEmpty ? 'Not assigned yet' : pkg.packageId}',
-                          style: const TextStyle(fontSize: 13),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Text(
+                            trimmed,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.black.withValues(alpha: 0.7),
+                            ),
+                          ),
                         ),
                       ],
                     ),
-                  ),
-                ],
+                  );
+                },
               ),
-            ),
+              const SizedBox(height: 32),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.green.shade50,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Metadata summary',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Current version: v${pkg.version}',
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                    Text(
+                      'Words in package: ${pkg.words.length}',
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                    Text(
+                      'Package ID: ${pkg.packageId.isEmpty ? 'Not assigned yet' : pkg.packageId}',
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        );
-      },
-      loading: () =>
-          const Scaffold(body: Center(child: CircularProgressIndicator())),
-      error: (error, _) => Scaffold(
-        appBar: AppBar(title: const Text('Edit Package')),
-        body: Center(child: Text('Error: $error')),
+        ),
       ),
     );
   }

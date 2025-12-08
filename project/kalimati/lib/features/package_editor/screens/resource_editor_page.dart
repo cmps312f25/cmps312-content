@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:kalimati/core/entities/resource.dart';
 import 'package:kalimati/core/entities/enum/resource_type.dart';
 
-class AttachMediaPage extends StatefulWidget {
-  const AttachMediaPage({
+class ResourceEditorPage extends StatefulWidget {
+  const ResourceEditorPage({
     super.key,
     required this.sentenceText,
     required this.initialResources,
@@ -13,10 +13,10 @@ class AttachMediaPage extends StatefulWidget {
   final List<Resource> initialResources;
 
   @override
-  State<AttachMediaPage> createState() => _AttachMediaPageState();
+  State<ResourceEditorPage> createState() => _ResourceEditorPageState();
 }
 
-class _AttachMediaPageState extends State<AttachMediaPage> {
+class _ResourceEditorPageState extends State<ResourceEditorPage> {
   final TextEditingController _urlController = TextEditingController();
   final TextEditingController _titleController = TextEditingController();
   ResourceType _selectedType = ResourceType.photo;

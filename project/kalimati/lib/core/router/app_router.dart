@@ -2,10 +2,10 @@ import 'package:go_router/go_router.dart';
 import 'package:kalimati/features/auth/presentation/screens/login.dart';
 import 'package:kalimati/features/package_editor/screens/package_editor.dart';
 import 'package:kalimati/features/package_list/screens/package_list.dart';
-import 'package:kalimati/features/package_editor/screens/manage_words_page.dart';
+import 'package:kalimati/features/package_editor/screens/package_words_screen.dart';
 import 'package:kalimati/features/games/flashcards/flash_cards_screen.dart';
 import 'package:kalimati/features/games/matching/screens/matching_screen.dart';
-import 'package:kalimati/features/games/unscramble/unscramble_screen.dart';
+import 'package:kalimati/features/games/unscramble/screens/unscramble_screen.dart';
 
 class AppRouter {
   // static final home = (path: "/", name: "home", screen: MainPage());
@@ -21,7 +21,7 @@ class AppRouter {
       GoRoute(
         path: "/manageWordsPage",
         name: "manageWordsPage",
-        builder: (context, state) => ManageWordsPage(),
+        builder: (context, state) => const PackageWordsScreen(),
       ),
       /*       GoRoute(
         path: "/word-editor",

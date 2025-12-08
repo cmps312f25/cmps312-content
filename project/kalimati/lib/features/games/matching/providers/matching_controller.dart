@@ -1,19 +1,38 @@
 import 'dart:async';
-import 'package:flutter_riverpod/legacy.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kalimati/core/entities/definition.dart';
 import 'package:kalimati/core/entities/word.dart';
+import 'package:kalimati/core/providers/selected_package_provider.dart';
 import 'package:kalimati/features/games/matching/entities/match_pair.dart';
 import 'package:kalimati/features/games/matching/entities/matching_state.dart';
 
-class GameController extends StateNotifier<GameState> {
-  GameController(List<MatchPair> pairs)
-      : _timer = Timer.periodic(const Duration(seconds: 1), (_) {}),
-        super(_initialState(pairs)) {
-    _timer.cancel();
-  }
-
-  Timer _timer;
+class GameController extends Notifier<GameState> {
+  Timer _timer = Timer.periodic(const Duration(seconds: 1), (_) {});
   bool _running = false;
+
+  @override
+  GameState build() {
+    _timer.cancel();
+
+    // Clean up timer when the notifier is disposed
+    ref.onDispose(() {
+      _timer.cancel();
+    });
+
+    // Get pairs directly from selected package
+    final pkg = ref.watch(selectedPackageProvider);
+    final pairs = pkg == null
+        ? <MatchPair>[]
+        : pkg.words
+              .where(
+                (w) => w.text.trim().isNotEmpty && w.definitions.isNotEmpty,
+              )
+              .map((w) => MatchPair(word: w, definition: w.definitions.first))
+              .take(8)
+              .toList();
+
+    return _initialState(pairs);
+  }
 
   static GameState _initialState(List<MatchPair> pairs) {
     final left = pairs.map((p) => p.word).toList()..shuffle();
@@ -31,12 +50,6 @@ class GameController extends StateNotifier<GameState> {
       seconds: 0,
       feedback: '',
     );
-  }
-
-  @override
-  void dispose() {
-    _timer.cancel();
-    super.dispose();
   }
 
   void startTimer() {
@@ -62,7 +75,8 @@ class GameController extends StateNotifier<GameState> {
       state.pairs.any((p) => p.word == w && p.definition == d);
 
   void selectWord(int index) {
-    if (state.pendingSide == PickSide.none || state.pendingSide == PickSide.word) {
+    if (state.pendingSide == PickSide.none ||
+        state.pendingSide == PickSide.word) {
       state = state.copyWith(
         selectedWordIndex: index,
         pendingSide: PickSide.word,
@@ -77,7 +91,8 @@ class GameController extends StateNotifier<GameState> {
   }
 
   void selectDefinition(int index) {
-    if (state.pendingSide == PickSide.none || state.pendingSide == PickSide.definition) {
+    if (state.pendingSide == PickSide.none ||
+        state.pendingSide == PickSide.definition) {
       state = state.copyWith(
         selectedDefIndex: index,
         pendingSide: PickSide.definition,

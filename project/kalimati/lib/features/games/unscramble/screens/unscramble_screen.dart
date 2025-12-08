@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:kalimati/core/providers/package_provider.dart';
+import 'package:kalimati/core/providers/selected_package_provider.dart';
 import 'package:kalimati/features/games/game_providers.dart';
-import 'unscramble_providers.dart';
-import 'unscramble_state.dart';
-import 'unscramble_widgets.dart';
+import '../providers/unscramble_providers.dart';
+import '../providers/unscramble_state.dart';
+import '../widgets/unscramble_widgets.dart';
 
 class UnscrambleScreen extends ConsumerWidget {
   const UnscrambleScreen({super.key});
@@ -19,10 +19,7 @@ class UnscrambleScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final selectedPackage = ref
-        .watch(packageNotifierProvider)
-        .value
-        ?.selectedPackage;
+    final selectedPackage = ref.watch(selectedPackageProvider);
     final myPackageKey =
         selectedPackage?.packageId.toString().trim() ?? 'unknown';
 

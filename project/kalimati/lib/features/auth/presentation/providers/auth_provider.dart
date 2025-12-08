@@ -4,10 +4,17 @@ import 'package:riverpod/riverpod.dart';
 import 'package:kalimati/core/entities/user.dart';
 import 'package:kalimati/features/auth/repository/auth_repo_contract.dart';
 
-// Auth Repository Provider
-final authRepoProvider = FutureProvider<AuthRepo>((ref) async {
-  final db = await ref.watch(databaseProvider.future);
-  return AuthRepoLocalDb(db.userDao);
+// Auth Repository Provider - lazily initialized when database is ready
+final authRepoProvider = Provider<AuthRepo>((ref) {
+  // Watch the database provider - will rebuild when database is available
+  final dbAsync = ref.watch(databaseProvider);
+
+  // If database is not ready yet, throw error (handled by AsyncNotifier)
+  return dbAsync.when(
+    data: (db) => AuthRepoLocalDb(db.userDao),
+    loading: () => throw StateError('Database is still loading'),
+    error: (err, stack) => throw err,
+  );
 });
 
 // Auth Notifier Provider
@@ -29,19 +36,12 @@ class AuthNotifier extends Notifier<User?> {
   @override
   User? build() => null;
 
-  Future<AuthRepo> get _repo async {
-    final asyncRepo = ref.read(authRepoProvider);
-    if (asyncRepo.value != null) {
-      return asyncRepo.value!;
-    }
-    // Wait for the repo to be available
-    return await ref.read(authRepoProvider.future);
-  }
+  // Simple synchronous access - throws if database not ready
+  AuthRepo get _repo => ref.read(authRepoProvider);
 
   // Sign in
   Future<void> signIn({required String email, required String password}) async {
-    final repo = await _repo;
-    state = await repo.signIn(email: email, password: password);
+    state = await _repo.signIn(email: email, password: password);
   }
 
   // Sign out

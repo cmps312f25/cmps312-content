@@ -4,9 +4,10 @@ import 'package:go_router/go_router.dart';
 import 'package:kalimati/features/auth/presentation/providers/auth_provider.dart';
 import 'package:kalimati/core/entities/learning_package.dart';
 import 'package:kalimati/core/entities/word.dart';
-import 'package:kalimati/core/providers/package_provider.dart';
+import 'package:kalimati/core/providers/packages_provider.dart';
+import 'package:kalimati/core/providers/selected_package_provider.dart';
 import 'package:kalimati/features/package_list/widgets/navigation_drawer.dart';
-import 'package:kalimati/features/package_list/widgets/packages_dashboard_body.dart';
+import 'package:kalimati/features/package_list/widgets/package_browser.dart';
 
 class PackageList extends ConsumerStatefulWidget {
   const PackageList({super.key});
@@ -22,7 +23,7 @@ class _PackageListState extends ConsumerState<PackageList> {
   Widget build(BuildContext context) {
     final currentUser = ref.watch(currentUserProvider);
     final loggedIn = ref.watch(isAuthenticatedProvider);
-    final packageAsyncValue = ref.watch(packageNotifierProvider);
+    final packagesAsync = ref.watch(packagesProvider);
     final primaryGreen = Colors.green.shade600;
     final lightGreen = Colors.green.shade100;
     final textBlack = Colors.black87;
@@ -171,7 +172,7 @@ class _PackageListState extends ConsumerState<PackageList> {
                             words: const <Word>[],
                           );
                           ref
-                              .read(packageNotifierProvider.notifier)
+                              .read(selectedPackageProvider.notifier)
                               .selectPackage(placeholder);
                           context.push('/manageWordsPage');
                         },
@@ -207,10 +208,10 @@ class _PackageListState extends ConsumerState<PackageList> {
               ),
             ),
           Expanded(
-            child: PackagesDashboardBody(
+            child: PackageBrowser(
               loggedIn: loggedIn,
               currentUser: currentUser,
-              packageAsyncValue: packageAsyncValue,
+              packagesAsync: packagesAsync,
               primaryGreen: primaryGreen,
               lightGreen: lightGreen,
               textBlack: textBlack,
@@ -252,7 +253,7 @@ class _PackageListState extends ConsumerState<PackageList> {
                   words: const <Word>[],
                 );
                 ref
-                    .read(packageNotifierProvider.notifier)
+                    .read(selectedPackageProvider.notifier)
                     .selectPackage(placeholder);
                 context.push('/manageWordsPage');
               },

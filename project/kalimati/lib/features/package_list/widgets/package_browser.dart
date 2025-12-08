@@ -7,11 +7,12 @@ import 'package:kalimati/core/entities/enum/level_filter.dart';
 import 'package:kalimati/core/entities/user.dart';
 import 'package:kalimati/features/auth/presentation/providers/auth_provider.dart';
 import 'package:kalimati/features/package_list/widgets/package_card.dart';
-import 'package:kalimati/core/providers/package_provider.dart';
+import 'package:kalimati/core/providers/packages_provider.dart';
+import 'package:kalimati/core/providers/selected_package_provider.dart';
 
-class PackagesDashboardBody extends StatefulWidget {
+class PackageBrowser extends StatefulWidget {
   final bool loggedIn;
-  final AsyncValue packageAsyncValue;
+  final AsyncValue<List<LearningPackage>> packagesAsync;
   final Color primaryGreen;
   final Color lightGreen;
   final Color textBlack;
@@ -20,9 +21,9 @@ class PackagesDashboardBody extends StatefulWidget {
   final int selectedViewIndex;
   final ValueChanged<int>? onViewChanged;
 
-  const PackagesDashboardBody({
+  const PackageBrowser({
     required this.loggedIn,
-    required this.packageAsyncValue,
+    required this.packagesAsync,
     required this.primaryGreen,
     required this.lightGreen,
     required this.textBlack,
@@ -34,10 +35,10 @@ class PackagesDashboardBody extends StatefulWidget {
   });
 
   @override
-  State<PackagesDashboardBody> createState() => _PackagesDashboardBodyState();
+  State<PackageBrowser> createState() => _PackageBrowserState();
 }
 
-class _PackagesDashboardBodyState extends State<PackagesDashboardBody> {
+class _PackageBrowserState extends State<PackageBrowser> {
   String _searchQuery = '';
   LevelFilter _selectedLevel = LevelFilter.all;
   LanguageFilter _selectedLanguage = LanguageFilter.all;
@@ -99,9 +100,7 @@ class _PackagesDashboardBodyState extends State<PackagesDashboardBody> {
       ),
     );
     if (confirmed == true) {
-      await widget.ref
-          .read(packageNotifierProvider.notifier)
-          .deletePackage(package);
+      await widget.ref.read(packagesProvider.notifier).deletePackage(package);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Package deleted successfully')),
@@ -136,7 +135,7 @@ class _PackagesDashboardBodyState extends State<PackagesDashboardBody> {
                         borderRadius: BorderRadius.circular(30),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.green.withOpacity(0.25),
+                            color: Colors.green.withValues(alpha: 0.25),
                             blurRadius: 6,
                             offset: const Offset(0, 3),
                           ),
@@ -183,7 +182,7 @@ class _PackagesDashboardBodyState extends State<PackagesDashboardBody> {
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                         borderSide: BorderSide(
-                          color: widget.primaryGreen.withOpacity(0.4),
+                          color: widget.primaryGreen.withValues(alpha: 0.4),
                           width: 1,
                         ),
                       ),
@@ -232,32 +231,29 @@ class _PackagesDashboardBodyState extends State<PackagesDashboardBody> {
             ),
             Expanded(
               child: SingleChildScrollView(
-                child: widget.packageAsyncValue.when(
-                  data: (packageData) {
-                    var packages =
-                        (packageData.packages as List<LearningPackage>).where((
-                          pkg,
-                        ) {
-                          if (isMyPackages) {
-                            if (widget.currentUser?.email == null ||
-                                pkg.author != widget.currentUser!.email) {
-                              return false;
-                            }
-                          }
-                          return pkg.title.toLowerCase().contains(
-                                _searchQuery.toLowerCase(),
-                              ) &&
-                              (_selectedLanguage == LanguageFilter.all ||
-                                  pkg.language == _selectedLanguage.label) &&
-                              (_selectedLevel == LevelFilter.all ||
-                                  pkg.level == _selectedLevel.label);
-                        }).toList();
-                    packages.sort(
+                child: widget.packagesAsync.when(
+                  data: (packages) {
+                    var filteredPackages = packages.where((pkg) {
+                      if (isMyPackages) {
+                        if (widget.currentUser?.email == null ||
+                            pkg.author != widget.currentUser!.email) {
+                          return false;
+                        }
+                      }
+                      return pkg.title.toLowerCase().contains(
+                            _searchQuery.toLowerCase(),
+                          ) &&
+                          (_selectedLanguage == LanguageFilter.all ||
+                              pkg.language == _selectedLanguage.label) &&
+                          (_selectedLevel == LevelFilter.all ||
+                              pkg.level == _selectedLevel.label);
+                    }).toList();
+                    filteredPackages.sort(
                       (a, b) => _selectedSort == 'A-Z'
                           ? a.title.compareTo(b.title)
                           : b.title.compareTo(a.title),
                     );
-                    if (packages.isEmpty) {
+                    if (filteredPackages.isEmpty) {
                       return Padding(
                         padding: const EdgeInsets.symmetric(vertical: 40),
                         child: Center(
@@ -284,7 +280,7 @@ class _PackagesDashboardBodyState extends State<PackagesDashboardBody> {
                           crossAxisSpacing: 16,
                           mainAxisSpacing: 16,
                           childAspectRatio: width >= 1200 ? 1.3 : 0.9,
-                          children: packages.map((package) {
+                          children: filteredPackages.map((package) {
                             return PackageCard(
                               user: widget.currentUser,
                               package: package,
@@ -292,29 +288,29 @@ class _PackagesDashboardBodyState extends State<PackagesDashboardBody> {
                               textBlack: widget.textBlack,
                               onDelete: () => _confirmDelete(package),
                               onTap: () => widget.ref
-                                  .read(packageNotifierProvider.notifier)
+                                  .read(selectedPackageProvider.notifier)
                                   .selectPackage(package),
                               onEdit: () {
                                 widget.ref
-                                    .read(packageNotifierProvider.notifier)
+                                    .read(selectedPackageProvider.notifier)
                                     .selectPackage(package);
                                 context.push('/manageWordsPage');
                               },
                               onFlashcards: () {
                                 widget.ref
-                                    .read(packageNotifierProvider.notifier)
+                                    .read(selectedPackageProvider.notifier)
                                     .selectPackage(package);
                                 context.push('/flashcards');
                               },
                               onUnscramble: () {
                                 widget.ref
-                                    .read(packageNotifierProvider.notifier)
+                                    .read(selectedPackageProvider.notifier)
                                     .selectPackage(package);
                                 context.push('/unscramble');
                               },
                               onMatching: () {
                                 widget.ref
-                                    .read(packageNotifierProvider.notifier)
+                                    .read(selectedPackageProvider.notifier)
                                     .selectPackage(package);
                                 context.push('/matching');
                               },
@@ -327,9 +323,9 @@ class _PackagesDashboardBodyState extends State<PackagesDashboardBody> {
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         padding: const EdgeInsets.all(16),
-                        itemCount: packages.length,
+                        itemCount: filteredPackages.length,
                         itemBuilder: (context, index) {
-                          final package = packages[index];
+                          final package = filteredPackages[index];
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 16),
                             child: PackageCard(
@@ -339,29 +335,29 @@ class _PackagesDashboardBodyState extends State<PackagesDashboardBody> {
                               textBlack: widget.textBlack,
                               onDelete: () => _confirmDelete(package),
                               onTap: () => widget.ref
-                                  .read(packageNotifierProvider.notifier)
+                                  .read(selectedPackageProvider.notifier)
                                   .selectPackage(package),
                               onEdit: () {
                                 widget.ref
-                                    .read(packageNotifierProvider.notifier)
+                                    .read(selectedPackageProvider.notifier)
                                     .selectPackage(package);
                                 context.push('/manageWordsPage');
                               },
                               onFlashcards: () {
                                 widget.ref
-                                    .read(packageNotifierProvider.notifier)
+                                    .read(selectedPackageProvider.notifier)
                                     .selectPackage(package);
                                 context.push('/flashcards');
                               },
                               onUnscramble: () {
                                 widget.ref
-                                    .read(packageNotifierProvider.notifier)
+                                    .read(selectedPackageProvider.notifier)
                                     .selectPackage(package);
                                 context.push('/unscramble');
                               },
                               onMatching: () {
                                 widget.ref
-                                    .read(packageNotifierProvider.notifier)
+                                    .read(selectedPackageProvider.notifier)
                                     .selectPackage(package);
                                 context.push('/matching');
                               },

@@ -8,7 +8,7 @@ import 'package:video_player/video_player.dart';
 import 'package:kalimati/core/entities/resource.dart';
 import 'package:kalimati/core/entities/learning_package.dart';
 import 'package:kalimati/core/entities/enum/resource_type.dart';
-import 'package:kalimati/core/providers/package_provider.dart';
+import 'package:kalimati/core/providers/selected_package_provider.dart';
 
 final _ttsProvider = Provider((ref) => FlutterTts());
 
@@ -47,7 +47,7 @@ class _FlashCardsScreenState extends ConsumerState<FlashCardsScreen>
 
   @override
   Widget build(BuildContext context) {
-    final pkg = ref.watch(packageNotifierProvider).value?.selectedPackage;
+    final pkg = ref.watch(selectedPackageProvider);
 
     if (pkg == null) {
       return const Scaffold(body: Center(child: Text('No package selected')));
