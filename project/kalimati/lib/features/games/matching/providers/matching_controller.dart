@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kalimati/core/entities/definition.dart';
 import 'package:kalimati/core/entities/word.dart';
@@ -7,18 +6,8 @@ import 'package:kalimati/features/games/matching/entities/match_pair.dart';
 import 'package:kalimati/features/games/matching/entities/matching_state.dart';
 
 class GameController extends Notifier<GameState> {
-  Timer _timer = Timer.periodic(const Duration(seconds: 1), (_) {});
-  bool _running = false;
-
   @override
   GameState build() {
-    _timer.cancel();
-
-    // Clean up timer when the notifier is disposed
-    ref.onDispose(() {
-      _timer.cancel();
-    });
-
     // Get pairs directly from selected package
     final pkg = ref.watch(selectedPackageProvider);
     final pairs = pkg == null
@@ -31,6 +20,7 @@ class GameController extends Notifier<GameState> {
               .take(8)
               .toList();
 
+    // Always return a fresh initial state
     return _initialState(pairs);
   }
 
@@ -47,34 +37,23 @@ class GameController extends Notifier<GameState> {
       matched: <Word, Definition>{},
       attempts: 0,
       score: 0,
-      seconds: 0,
       feedback: '',
     );
-  }
-
-  void startTimer() {
-    if (_running) return;
-    _running = true;
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      state = state.copyWith(seconds: state.seconds + 1);
-    });
-  }
-
-  void pauseTimer() {
-    if (!_running) return;
-    _running = false;
-    _timer.cancel();
-  }
-
-  void resumeTimer() {
-    if (_running) return;
-    startTimer();
   }
 
   bool _isMatch(Word w, Definition d) =>
       state.pairs.any((p) => p.word == w && p.definition == d);
 
-  void selectWord(int index) {
+  void selectWord(int filteredIndex) {
+    // Get unmatched words
+    final unmatched = state.words.where((w) => !state.matched.containsKey(w)).toList();
+    if (filteredIndex >= unmatched.length) return;
+    
+    // Find original index in full list
+    final word = unmatched[filteredIndex];
+    final index = state.words.indexOf(word);
+    if (index == -1) return;
+    
     if (state.pendingSide == PickSide.none ||
         state.pendingSide == PickSide.word) {
       state = state.copyWith(
@@ -90,7 +69,16 @@ class GameController extends Notifier<GameState> {
     }
   }
 
-  void selectDefinition(int index) {
+  void selectDefinition(int filteredIndex) {
+    // Get unmatched definitions
+    final unmatched = state.definitions.where((d) => !state.matched.containsValue(d)).toList();
+    if (filteredIndex >= unmatched.length) return;
+    
+    // Find original index in full list
+    final definition = unmatched[filteredIndex];
+    final index = state.definitions.indexOf(definition);
+    if (index == -1) return;
+    
     if (state.pendingSide == PickSide.none ||
         state.pendingSide == PickSide.definition) {
       state = state.copyWith(
@@ -138,18 +126,20 @@ class GameController extends Notifier<GameState> {
   }
 
   void restartGame() {
-    final reshuffledWords = List<Word>.from(state.words)..shuffle();
-    final reshuffledDefs = List<Definition>.from(state.definitions)..shuffle();
-    state = state.copyWith(
-      words: reshuffledWords,
-      definitions: reshuffledDefs,
-      matched: <Word, Definition>{},
+    // Create completely fresh lists from pairs to avoid any reference issues
+    final freshWords = state.pairs.map((p) => p.word).toList()..shuffle();
+    final freshDefs = state.pairs.map((p) => p.definition).toList()..shuffle();
+    
+    state = GameState(
+      pairs: state.pairs,
+      words: freshWords,
+      definitions: freshDefs,
       selectedWordIndex: null,
       selectedDefIndex: null,
       pendingSide: PickSide.none,
+      matched: <Word, Definition>{},
       attempts: 0,
       score: 0,
-      seconds: 0,
       feedback: '',
     );
   }

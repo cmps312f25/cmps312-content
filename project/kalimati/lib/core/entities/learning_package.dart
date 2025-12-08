@@ -37,6 +37,37 @@ class LearningPackage {
     required this.words,
   });
 
+  // copyWith method for creating modified copies
+  LearningPackage copyWith({
+    String? packageId,
+    String? author,
+    String? category,
+    String? description,
+    String? iconUrl,
+    List<String>? keyWords,
+    String? language,
+    DateTime? lastUpdateDate,
+    String? level,
+    String? title,
+    int? version,
+    List<Word>? words,
+  }) {
+    return LearningPackage(
+      packageId: packageId ?? this.packageId,
+      author: author ?? this.author,
+      category: category ?? this.category,
+      description: description ?? this.description,
+      iconUrl: iconUrl ?? this.iconUrl,
+      keyWords: keyWords ?? this.keyWords,
+      language: language ?? this.language,
+      lastUpdateDate: lastUpdateDate ?? this.lastUpdateDate,
+      level: level ?? this.level,
+      title: title ?? this.title,
+      version: version ?? this.version,
+      words: words ?? this.words,
+    );
+  }
+
   Map<String, dynamic> toJson() => {
     'packageId': packageId,
     'author': author,

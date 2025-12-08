@@ -101,63 +101,20 @@ class UnscrambleScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Arrange the words to\nform a correct sentence.',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
+                  selectedPackage.title,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: Colors.black,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  selectedPackage.title,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: Colors.black54,
-                    fontWeight: FontWeight.w600,
+                  'Arrange the words to form a correct sentence',
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 16),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: answerBg,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: borderColor, width: 1.4),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 12,
-                        children: [
-                          ...game.chosenWords.asMap().entries.map(
-                            (e) => AnswerWordChip(
-                              label: e.value,
-                              color: primary,
-                              onRemove: () =>
-                                  controller.removeFromChosen(e.key),
-                            ),
-                          ),
-                          ...remainingWords.map(
-                            (word) => BlankChip(
-                              width: measureChipWidth(context, word),
-                              borderColor: borderColor,
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (game.attemptStatus == AttemptStatus.correct ||
-                          game.attemptStatus == AttemptStatus.incorrect) ...[
-                        const SizedBox(height: 14),
-                        AttemptBanner(
-                          success: game.attemptStatus == AttemptStatus.correct,
-                          primary: primary,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
 
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -227,6 +184,50 @@ class UnscrambleScreen extends ConsumerWidget {
                         style: TextStyle(color: borderColor),
                       ),
                   ],
+                ),
+
+                const SizedBox(height: 20),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: answerBg,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: borderColor, width: 1.4),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 12,
+                        children: [
+                          ...game.chosenWords.asMap().entries.map(
+                            (e) => AnswerWordChip(
+                              label: e.value,
+                              color: primary,
+                              onRemove: () =>
+                                  controller.removeFromChosen(e.key),
+                            ),
+                          ),
+                          ...remainingWords.map(
+                            (word) => BlankChip(
+                              width: measureChipWidth(context, word),
+                              borderColor: borderColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (game.attemptStatus == AttemptStatus.correct ||
+                          game.attemptStatus == AttemptStatus.incorrect) ...[
+                        const SizedBox(height: 14),
+                        AttemptBanner(
+                          success: game.attemptStatus == AttemptStatus.correct,
+                          primary: primary,
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ],
             ),

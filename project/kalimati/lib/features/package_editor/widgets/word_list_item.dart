@@ -37,14 +37,9 @@ class WordListItem extends StatelessWidget {
           children: [
             _IndexBadge(index: index),
             const SizedBox(width: 12),
-            Expanded(
-              child: _WordContent(word: word),
-            ),
+            Expanded(child: _WordContent(word: word)),
             const SizedBox(width: 12),
-            _ActionButtons(
-              onEdit: onEdit,
-              onDelete: onDelete,
-            ),
+            _ActionButtons(onEdit: onEdit, onDelete: onDelete),
           ],
         ),
       ),
@@ -78,6 +73,10 @@ class _WordContent extends StatelessWidget {
 
   const _WordContent({required this.word});
 
+  int _getResourceCount(Word word) {
+    return word.sentences.expand((sentence) => sentence.resources).length;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -85,10 +84,7 @@ class _WordContent extends StatelessWidget {
       children: [
         Text(
           word.text,
-          style: const TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
-          ),
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 6),
         Wrap(
@@ -105,10 +101,10 @@ class _WordContent extends StatelessWidget {
               count: word.sentences.length,
               label: 'sentence',
             ),
-            if (word.resources.isNotEmpty)
+            if (_getResourceCount(word) > 0)
               _InfoPill(
                 icon: Icons.link_outlined,
-                count: word.resources.length,
+                count: _getResourceCount(word),
                 label: 'resource',
               ),
           ],
@@ -132,7 +128,7 @@ class _InfoPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pluralLabel = count == 1 ? label : '${label}s';
-    
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
@@ -163,10 +159,7 @@ class _ActionButtons extends StatelessWidget {
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
-  const _ActionButtons({
-    required this.onEdit,
-    required this.onDelete,
-  });
+  const _ActionButtons({required this.onEdit, required this.onDelete});
 
   @override
   Widget build(BuildContext context) {
@@ -222,4 +215,3 @@ class _CircleActionButton extends StatelessWidget {
     );
   }
 }
-

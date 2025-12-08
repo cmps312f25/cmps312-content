@@ -170,7 +170,6 @@ class WordEditorNotifier extends Notifier<WordEditorState> {
       text: wordText,
       definitions: sanitizedDefinitions,
       sentences: sanitizedSentences,
-      resources: _originalWord?.resources ?? [],
     );
 
     try {

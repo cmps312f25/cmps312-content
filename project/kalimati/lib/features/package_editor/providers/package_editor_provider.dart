@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kalimati/core/entities/learning_package.dart';
 import 'package:kalimati/core/providers/selected_package_provider.dart';
@@ -82,7 +81,8 @@ class PackageEditorNotifier extends Notifier<PackageEditorState> {
     required String level,
     required String language,
     required String category,
-    required String authorId,
+    required String author,
+    required String iconUrl,
   }) async {
     // Validate
     final errors = validateForm(
@@ -120,8 +120,8 @@ class PackageEditorNotifier extends Notifier<PackageEditorState> {
               level: level,
               language: language,
               category: category,
-              authorId: authorId,
-              creationDate: DateTime.now(),
+              author: author,
+              iconUrl: iconUrl,
               lastUpdateDate: DateTime.now(),
               version: 1,
               words: [],
@@ -129,10 +129,10 @@ class PackageEditorNotifier extends Notifier<PackageEditorState> {
 
       if (state.isEditing) {
         await ref.read(packagesProvider.notifier).updatePackage(package);
-        await ref.read(selectedPackageProvider.notifier).selectPackage(package);
+        ref.read(selectedPackageProvider.notifier).selectPackage(package);
       } else {
         await ref.read(packagesProvider.notifier).addPackage(package);
-        await ref.read(selectedPackageProvider.notifier).selectPackage(package);
+        ref.read(selectedPackageProvider.notifier).selectPackage(package);
       }
 
       state = state.copyWith(isSaving: false);

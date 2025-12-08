@@ -1,10 +1,9 @@
-import 'dart:math';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tts/flutter_tts.dart';
-import 'package:video_player/video_player.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
 import 'package:kalimati/core/entities/resource.dart';
 import 'package:kalimati/core/entities/learning_package.dart';
 import 'package:kalimati/core/entities/enum/resource_type.dart';
@@ -19,9 +18,7 @@ class FlashCardsScreen extends ConsumerStatefulWidget {
   ConsumerState<FlashCardsScreen> createState() => _FlashCardsScreenState();
 }
 
-class _FlashCardsScreenState extends ConsumerState<FlashCardsScreen>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
+class _FlashCardsScreenState extends ConsumerState<FlashCardsScreen> {
   late FlutterTts _tts;
   List<_CardVM> _cards = [];
   int _index = 0;
@@ -31,16 +28,11 @@ class _FlashCardsScreenState extends ConsumerState<FlashCardsScreen>
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-    );
     _tts = ref.read(_ttsProvider);
   }
 
   @override
   void dispose() {
-    _controller.dispose();
     _tts.stop();
     super.dispose();
   }
@@ -57,9 +49,6 @@ class _FlashCardsScreenState extends ConsumerState<FlashCardsScreen>
     if (_cards.isEmpty || pkg.packageId != _lastPackageId) {
       _lastPackageId = pkg.packageId;
       _cards = _buildCards(pkg);
-      debugPrint(
-        "✅ Built ${_cards.length} flashcards for package '${pkg.title}'",
-      );
     }
 
     if (_cards.isEmpty) {
@@ -99,23 +88,12 @@ class _FlashCardsScreenState extends ConsumerState<FlashCardsScreen>
             Expanded(
               child: GestureDetector(
                 onTap: _flip,
-                child: AnimatedBuilder(
-                  animation: _controller,
-                  builder: (context, child) {
-                    final angle = lerpDouble(0, pi, _controller.value)!;
-                    final isFront = angle < pi / 2;
-                    return Transform(
-                      transform: Matrix4.rotationY(angle),
-                      alignment: Alignment.center,
-                      child: isFront
-                          ? _FrontCard(vm: card)
-                          : Transform(
-                              alignment: Alignment.center,
-                              transform: Matrix4.rotationY(pi),
-                              child: _BackCard(vm: card),
-                            ),
-                    );
-                  },
+                child: IndexedStack(
+                  index: _front ? 0 : 1,
+                  children: [
+                    _FrontCard(vm: card),
+                    _BackCard(vm: card),
+                  ],
                 ),
               ),
             ),
@@ -149,22 +127,19 @@ class _FlashCardsScreenState extends ConsumerState<FlashCardsScreen>
     final cards = <_CardVM>[];
 
     for (final w in pkg.words) {
-      // Debug: Word with resources count
+      // Collect resources from all sentences and deduplicate by URL
+      final seenUrls = <String>{};
       final media = <Resource>[];
 
-      if (w.resources.isNotEmpty) {
-        media.addAll(w.resources.where((r) => r.url.trim().isNotEmpty));
-      }
-
-      for (final s in w.sentences) {
-        if (s.resources.isNotEmpty) {
-          media.addAll(s.resources.where((r) => r.url.trim().isNotEmpty));
+      for (final sentence in w.sentences) {
+        for (final r in sentence.resources) {
+          final url = r.url.trim();
+          if (url.isNotEmpty && !seenUrls.contains(url)) {
+            seenUrls.add(url);
+            media.add(r);
+          }
         }
       }
-
-      debugPrint(
-        "🧩 Word: '${w.text}' | Resources: ${media.length} | Example: ${w.sentences.isNotEmpty ? w.sentences.first.text : '—'}",
-      );
 
       cards.add(
         _CardVM(
@@ -182,18 +157,12 @@ class _FlashCardsScreenState extends ConsumerState<FlashCardsScreen>
   // ================= CARD NAVIGATION =================
 
   void _flip() {
-    if (_front) {
-      _controller.forward();
-    } else {
-      _controller.reverse();
-    }
     setState(() => _front = !_front);
   }
 
   void _next() {
     setState(() {
       _front = true;
-      _controller.reverse();
       _index = (_index + 1) % _cards.length;
     });
   }
@@ -201,7 +170,6 @@ class _FlashCardsScreenState extends ConsumerState<FlashCardsScreen>
   void _prev() {
     setState(() {
       _front = true;
-      _controller.reverse();
       _index = (_index - 1) < 0 ? _cards.length - 1 : _index - 1;
     });
   }
@@ -285,15 +253,12 @@ class _BackCard extends StatelessWidget {
                 ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 12),
-              ...vm.mediaList.asMap().entries.map((entry) {
-                final r = entry.value;
-                debugPrint('🧠 Rendering resource: ${r.url}');
-                return Padding(
-                  key: ValueKey('resource_${entry.key}_${r.url}'),
+              ...vm.mediaList.map(
+                (r) => Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: _ResourceWidget(resource: r),
-                );
-              }),
+                  child: _ResourceWidget(key: ValueKey(r.url), resource: r),
+                ),
+              ),
             ],
           ],
         ),
@@ -330,176 +295,94 @@ class _CardFrame extends StatelessWidget {
 
 class _ResourceWidget extends StatefulWidget {
   final Resource resource;
-  const _ResourceWidget({required this.resource});
+  const _ResourceWidget({super.key, required this.resource});
   @override
   State<_ResourceWidget> createState() => _ResourceWidgetState();
 }
 
-class _ResourceWidgetState extends State<_ResourceWidget>
-    with AutomaticKeepAliveClientMixin {
-  VideoPlayerController? _videoController;
+class _ResourceWidgetState extends State<_ResourceWidget> {
+  Player? _player;
+  VideoController? _videoController;
   bool _videoError = false;
-  bool _videoInitialized = false;
-
-  @override
-  bool get wantKeepAlive => widget.resource.type == ResourceType.video;
 
   @override
   void initState() {
     super.initState();
-    debugPrint('🔗 Resource URL: ${widget.resource.url}');
-    if (widget.resource.type == ResourceType.video) _initializeVideo();
+    if (widget.resource.type == ResourceType.video) {
+      _initializeVideo();
+    }
   }
 
   void _initializeVideo() {
     final url = widget.resource.url.trim();
     if (url.isEmpty) {
-      if (mounted) setState(() => _videoError = true);
+      setState(() => _videoError = true);
       return;
     }
-    try {
-      _videoController = VideoPlayerController.networkUrl(Uri.parse(url))
-        ..addListener(_onVideoUpdate)
-        ..initialize()
-            .then((_) {
-              if (mounted) {
-                setState(() {
-                  _videoInitialized = true;
-                  _videoError = false;
-                });
-              }
-            })
-            .catchError((error) {
-              debugPrint('❌ Failed to load video: $url - Error: $error');
-              if (mounted) {
-                setState(() {
-                  _videoError = true;
-                  _videoInitialized = false;
-                });
-              }
-            });
-    } catch (error) {
-      debugPrint('❌ Exception initializing video: $url - Error: $error');
-      if (mounted) {
-        setState(() {
-          _videoError = true;
-          _videoInitialized = false;
-        });
-      }
-    }
-  }
 
-  void _onVideoUpdate() {
-    if (mounted && _videoController != null) {
-      if (_videoController!.value.isInitialized && !_videoInitialized) {
-        setState(() {
-          _videoInitialized = true;
-          _videoError = false;
-        });
-      }
+    try {
+      debugPrint('🎬 Video: $url');
+      _player = Player();
+      _videoController = VideoController(_player!);
+      _player!.open(Media(url));
+      _player!.setPlaylistMode(PlaylistMode.loop);
+    } catch (e) {
+      debugPrint('❌ Video error: $e');
+      setState(() => _videoError = true);
     }
   }
 
   @override
   void dispose() {
-    _videoController?.removeListener(_onVideoUpdate);
-    _videoController?.dispose();
+    _player?.dispose();
     super.dispose();
-  }
-
-  bool _isValidUrl(String url) {
-    if (url.trim().isEmpty) return false;
-    try {
-      final uri = Uri.parse(url.trim());
-      return uri.hasScheme && (uri.scheme == 'http' || uri.scheme == 'https');
-    } catch (_) {
-      return false;
-    }
   }
 
   @override
   Widget build(BuildContext context) {
-    super.build(context);
     final url = widget.resource.url.trim();
-    final hasValidUrl = _isValidUrl(url);
 
     switch (widget.resource.type) {
       case ResourceType.photo:
-        if (!hasValidUrl) return const SizedBox.shrink();
         return _NetworkImageWidget(url: url);
+
       case ResourceType.video:
-        if (!hasValidUrl) return const SizedBox.shrink();
-        if (_videoError) {
+        if (_videoError || _videoController == null) {
           return Container(
             height: 200,
-            width: double.infinity,
             decoration: BoxDecoration(
               color: Colors.grey[200],
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.videocam_off, size: 48, color: Colors.grey[400]),
-                const SizedBox(height: 8),
-                Text(
-                  'Video not available',
-                  style: TextStyle(color: Colors.grey[600]),
-                ),
-              ],
+            child: const Center(
+              child: Icon(Icons.videocam_off, size: 48, color: Colors.grey),
             ),
           );
         }
-        if (!_videoInitialized || _videoController == null) {
-          return const SizedBox(
-            height: 200,
-            child: Center(child: CircularProgressIndicator()),
-          );
-        }
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: AspectRatio(
-            aspectRatio: _videoController!.value.aspectRatio,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                VideoPlayer(_videoController!),
-                Material(
-                  color: Colors.transparent,
-                  child: IconButton(
-                    icon: Icon(
-                      _videoController!.value.isPlaying
-                          ? Icons.pause_circle
-                          : Icons.play_circle,
-                      color: Colors.white,
-                      size: 64,
-                    ),
-                    onPressed: () {
-                      setState(() {
-                        if (_videoController!.value.isPlaying) {
-                          _videoController!.pause();
-                        } else {
-                          _videoController!.play();
-                        }
-                      });
-                    },
-                  ),
-                ),
-              ],
+        return GestureDetector(
+          onTap: () {}, // Absorb tap events to prevent card flip
+          behavior: HitTestBehavior.opaque,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox(
+              height: 300,
+              child: Video(
+                controller: _videoController!,
+                controls: MaterialVideoControls,
+              ),
             ),
           ),
         );
-      case ResourceType.audio:
-        return Text(widget.resource.title);
+
       case ResourceType.website:
-        if (!hasValidUrl) return const SizedBox.shrink();
-        return InkWell(
+        return GestureDetector(
           onTap: () {
             Clipboard.setData(ClipboardData(text: url));
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('URL copied to clipboard')),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text('URL copied')));
           },
+          behavior: HitTestBehavior.opaque,
           child: Text(
             url,
             style: const TextStyle(
@@ -508,6 +391,7 @@ class _ResourceWidgetState extends State<_ResourceWidget>
             ),
           ),
         );
+
       default:
         return const SizedBox.shrink();
     }
@@ -517,49 +401,32 @@ class _ResourceWidgetState extends State<_ResourceWidget>
 class _NetworkImageWidget extends StatelessWidget {
   final String url;
   const _NetworkImageWidget({required this.url});
+
   @override
   Widget build(BuildContext context) {
-    debugPrint('🖼️ Loading image: $url');
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: Image.network(
         url,
         height: 200,
         width: double.infinity,
-        fit: BoxFit.cover,
-        loadingBuilder: (context, child, loadingProgress) {
-          if (loadingProgress == null) return child;
-          return SizedBox(
+        fit: BoxFit.contain,
+        loadingBuilder: (context, child, progress) {
+          if (progress == null) return child;
+          return const SizedBox(
             height: 200,
-            child: Center(
-              child: CircularProgressIndicator(
-                value: loadingProgress.expectedTotalBytes != null
-                    ? loadingProgress.cumulativeBytesLoaded /
-                          loadingProgress.expectedTotalBytes!
-                    : null,
-              ),
-            ),
+            child: Center(child: CircularProgressIndicator()),
           );
         },
-        errorBuilder: (context, error, stackTrace) {
-          debugPrint('❌ Failed to load image: $url - Error: $error');
+        errorBuilder: (context, error, trace) {
           return Container(
             height: 200,
-            width: double.infinity,
             decoration: BoxDecoration(
               color: Colors.grey[200],
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.broken_image, size: 48, color: Colors.grey[400]),
-                const SizedBox(height: 8),
-                Text(
-                  'Image not available',
-                  style: TextStyle(color: Colors.grey[600]),
-                ),
-              ],
+            child: const Center(
+              child: Icon(Icons.broken_image, size: 48, color: Colors.grey),
             ),
           );
         },

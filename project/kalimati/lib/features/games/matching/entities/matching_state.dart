@@ -19,7 +19,6 @@ class GameState {
 
   final int attempts;
   final int score;
-  final int seconds;
   final String feedback;
 
   const GameState({
@@ -32,7 +31,6 @@ class GameState {
     required this.matched,
     required this.attempts,
     required this.score,
-    required this.seconds,
     required this.feedback,
   });
 
@@ -46,7 +44,6 @@ class GameState {
     Map<Word, Definition>? matched,
     int? attempts,
     int? score,
-    int? seconds,
     String? feedback,
   }) {
     return GameState(
@@ -59,7 +56,6 @@ class GameState {
       matched: matched ?? this.matched,
       attempts: attempts ?? this.attempts,
       score: score ?? this.score,
-      seconds: seconds ?? this.seconds,
       feedback: feedback ?? this.feedback,
     );
   }

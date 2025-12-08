@@ -17,38 +17,9 @@ class MatchingScreen extends ConsumerStatefulWidget {
   ConsumerState<MatchingScreen> createState() => _MatchingScreenState();
 }
 
-class _MatchingScreenState extends ConsumerState<MatchingScreen>
-    with WidgetsBindingObserver {
+class _MatchingScreenState extends ConsumerState<MatchingScreen> {
   static const Color _green = Color(0xFF2E7D32);
   static const Color _bg = Color(0xFFF6F2F7);
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    Future.microtask(() {
-      ref.read(gameProvider.notifier).startTimer();
-    });
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    ref.read(gameProvider.notifier).pauseTimer();
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    final controller = ref.read(gameProvider.notifier);
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.detached) {
-      controller.pauseTimer();
-    } else if (state == AppLifecycleState.resumed) {
-      controller.resumeTimer();
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -60,10 +31,8 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen>
       final prevTick = prev?[myPackageKey] ?? 0;
       final nextTick = next[myPackageKey] ?? 0;
       if (nextTick != prevTick) {
-        final controller = ref.read(gameProvider.notifier);
-        controller.pauseTimer();
-        controller.restartGame();
-        controller.resumeTimer();
+        // Invalidate to rebuild from scratch with fresh state
+        ref.invalidate(gameProvider);
       }
     });
 
@@ -74,7 +43,6 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen>
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) {
-          controller.pauseTimer();
           Navigator.of(context).pop();
         }
       },
@@ -83,7 +51,7 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen>
         appBar: AppBar(
           backgroundColor: _bg,
           elevation: 0,
-          title: const Text('Match the Pairs'),
+          title: const Text('Match Words to Definitions'),
           centerTitle: true,
           actions: [
             IconButton(
@@ -92,7 +60,6 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen>
               onPressed: () async {
                 await _stopSpeaking();
                 controller.restartGame();
-                controller.resumeTimer();
               },
             ),
           ],
@@ -102,47 +69,161 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (game.feedback.isNotEmpty) FeedbackBanner(text: game.feedback),
+              Row(
+                children: [
+                  Expanded(
+                    child: game.feedback.isNotEmpty
+                        ? FeedbackBanner(text: game.feedback)
+                        : const SizedBox.shrink(),
+                  ),
+                  if (game.pairs.isNotEmpty)
+                    Container(
+                      margin: const EdgeInsets.only(left: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.purple.shade50,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.purple.shade200),
+                      ),
+                      child: Text(
+                        '${game.matched.length}/${game.pairs.length}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: Colors.purple.shade900,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              if (game.matched.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _MatchedPairsSection(
+                  matched: game.matched,
+                  attempts: game.attempts,
+                ),
+              ],
               const SizedBox(height: 10),
               Expanded(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _ListSectionWords(
-                        items: game.words,
-                        selectedIndex: game.selectedWordIndex,
-                        matched: game.matched.keys.toSet(),
-                        onTap: controller.selectWord,
-                        onLongPress: (i) =>
-                            _showActionsSheet(word: game.words[i]),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _ListSectionDefs(
-                        items: game.definitions,
-                        selectedIndex: game.selectedDefIndex,
-                        matched: game.matched.values.toSet(),
-                        onTap: controller.selectDefinition,
-                        onLongPress: (i) =>
-                            _showActionsSheet(definition: game.definitions[i]),
-                      ),
-                    ),
-                  ],
+                child: Builder(
+                  builder: (context) {
+                    final unmatchedWords = game.words
+                        .where((w) => !game.matched.containsKey(w))
+                        .toList();
+                    final unmatchedDefs = game.definitions
+                        .where((d) => !game.matched.containsValue(d))
+                        .toList();
+                    final allMatched =
+                        unmatchedWords.isEmpty && unmatchedDefs.isEmpty;
+
+                    if (allMatched) {
+                      return Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.celebration,
+                              size: 64,
+                              color: Colors.green.shade400,
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Perfect! All Matched! 🎉',
+                              style: TextStyle(
+                                fontSize: 24,
+                                color: Colors.green.shade700,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+
+                    return Row(
+                      children: [
+                        Expanded(
+                          child: Builder(
+                            builder: (context) {
+                              // Only show selection if the selected word is not matched
+                              int? actualSelectedIndex;
+                              if (game.selectedWordIndex != null &&
+                                  game.selectedWordIndex! < game.words.length) {
+                                final selectedWord =
+                                    game.words[game.selectedWordIndex!];
+                                if (!game.matched.containsKey(selectedWord)) {
+                                  final idx = unmatchedWords.indexOf(
+                                    selectedWord,
+                                  );
+                                  if (idx >= 0) {
+                                    actualSelectedIndex = idx;
+                                  }
+                                }
+                              }
+
+                              return _ListSectionWords(
+                                items: unmatchedWords,
+                                selectedIndex: actualSelectedIndex,
+                                onTap: controller.selectWord,
+                                onLongPress: (i) {
+                                  if (i < unmatchedWords.length) {
+                                    _showActionsSheet(word: unmatchedWords[i]);
+                                  }
+                                },
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Builder(
+                            builder: (context) {
+                              // Only show selection if the selected definition is not matched
+                              int? actualSelectedIndex;
+                              if (game.selectedDefIndex != null &&
+                                  game.selectedDefIndex! <
+                                      game.definitions.length) {
+                                final selectedDef =
+                                    game.definitions[game.selectedDefIndex!];
+                                if (!game.matched.containsValue(selectedDef)) {
+                                  final idx = unmatchedDefs.indexOf(
+                                    selectedDef,
+                                  );
+                                  if (idx >= 0) {
+                                    actualSelectedIndex = idx;
+                                  }
+                                }
+                              }
+
+                              return _ListSectionDefs(
+                                items: unmatchedDefs,
+                                selectedIndex: actualSelectedIndex,
+                                onTap: controller.selectDefinition,
+                                onLongPress: (i) {
+                                  if (i < unmatchedDefs.length) {
+                                    _showActionsSheet(
+                                      definition: unmatchedDefs[i],
+                                    );
+                                  }
+                                },
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
-              ),
-              const SizedBox(height: 12),
-              ScoreBar(
-                score: game.score,
-                attempts: game.attempts,
-                seconds: game.seconds,
               ),
               const SizedBox(height: 12),
               SizedBox(
                 height: 50,
                 child: ElevatedButton.icon(
-                  icon: const Icon(Icons.check),
-                  label: const Text('Finish'),
+                  icon: const Icon(Icons.check_circle),
+                  label: const Text('Complete Game'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _green,
                     foregroundColor: Colors.white,
@@ -152,23 +233,24 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen>
                     if (!controller.isFinished()) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-                          content: Text('Complete all matches to finish'),
+                          content: Text('Match all pairs before completing'),
                         ),
                       );
                       return;
                     }
                     await _stopSpeaking();
-                    controller.pauseTimer();
                     if (!context.mounted) return;
                     final ok = await showDialog<bool>(
                       context: context,
                       builder: (_) => AlertDialog(
-                        title: const Text('Great job!'),
-                        content: const Text('You finished the matching game.'),
+                        title: const Text('🎉 Excellent Work!'),
+                        content: Text(
+                          'You matched all ${game.pairs.length} pairs in ${game.attempts} attempts!\n\nKeep practicing to improve your vocabulary.',
+                        ),
                         actions: [
                           TextButton(
                             onPressed: () => Navigator.pop(context, true),
-                            child: const Text('OK'),
+                            child: const Text('Done'),
                           ),
                         ],
                       ),
@@ -188,9 +270,7 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen>
                         return next;
                       });
 
-                      final controller = ref.read(gameProvider.notifier);
-                      controller.pauseTimer();
-                      controller.restartGame();
+                      ref.read(gameProvider.notifier).restartGame();
 
                       Navigator.of(context).pop();
                     }
@@ -223,7 +303,7 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen>
           children: [
             ListTile(
               leading: const Icon(Icons.volume_up_outlined),
-              title: const Text('Hear pronunciation'),
+              title: const Text('Listen to pronunciation'),
               onTap: () async {
                 Navigator.pop(ctx);
                 await _speak(label);
@@ -231,28 +311,34 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen>
             ),
             ListTile(
               leading: const Icon(Icons.menu_book_outlined),
-              title: const Text('Show example sentence'),
+              title: const Text('View example sentence'),
               onTap: () {
                 Navigator.pop(ctx);
                 showDialog(
                   context: context,
                   builder: (_) => AlertDialog(
-                    title: const Text('Example'),
+                    title: const Text('Example Sentence'),
                     content: Text(example),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('Close'),
+                      ),
+                    ],
                   ),
                 );
               },
             ),
             ListTile(
               leading: const Icon(Icons.copy_all_outlined),
-              title: const Text('Copy text'),
+              title: const Text('Copy to clipboard'),
               onTap: () async {
                 final messenger = ScaffoldMessenger.of(context);
                 await Clipboard.setData(ClipboardData(text: label));
                 if (context.mounted) {
                   Navigator.pop(ctx);
                   messenger.showSnackBar(
-                    const SnackBar(content: Text('Copied')),
+                    const SnackBar(content: Text('Copied to clipboard')),
                   );
                 }
               },
@@ -286,18 +372,96 @@ class _MatchingScreenState extends ConsumerState<MatchingScreen>
   }
 }
 
+class _MatchedPairsSection extends StatelessWidget {
+  const _MatchedPairsSection({required this.matched, required this.attempts});
+
+  final Map<Word, Definition> matched;
+  final int attempts;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.green.shade50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.green.shade200, width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.check_circle, color: Colors.green.shade700, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                'Matched Pairs (${matched.length})',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: Colors.green.shade900,
+                  fontSize: 15,
+                ),
+              ),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.orange.shade50,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: Colors.orange.shade300),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.touch_app,
+                      size: 16,
+                      color: Colors.orange.shade700,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Attempts: $attempts',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: Colors.orange.shade900,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: matched.entries.map((entry) {
+              return MatchedPairChip(
+                word: entry.key.text,
+                definition: entry.value.text,
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ListSectionWords extends StatelessWidget {
   const _ListSectionWords({
     required this.items,
     required this.selectedIndex,
-    required this.matched,
     required this.onTap,
     required this.onLongPress,
   });
 
   final List<Word> items;
   final int? selectedIndex;
-  final Set<Word> matched;
   final void Function(int) onTap;
   final void Function(int) onLongPress;
 
@@ -307,7 +471,6 @@ class _ListSectionWords extends StatelessWidget {
       title: 'Words',
       items: items,
       isSelected: (i) => i == selectedIndex,
-      isMatched: (w) => matched.contains(w),
       labelOf: (w) => w.text,
       onTap: onTap,
       onLongPress: onLongPress,
@@ -319,14 +482,12 @@ class _ListSectionDefs extends StatelessWidget {
   const _ListSectionDefs({
     required this.items,
     required this.selectedIndex,
-    required this.matched,
     required this.onTap,
     required this.onLongPress,
   });
 
   final List<Definition> items;
   final int? selectedIndex;
-  final Set<Definition> matched;
   final void Function(int) onTap;
   final void Function(int) onLongPress;
 
@@ -336,7 +497,6 @@ class _ListSectionDefs extends StatelessWidget {
       title: 'Definitions',
       items: items,
       isSelected: (i) => i == selectedIndex,
-      isMatched: (d) => matched.contains(d),
       labelOf: (d) => d.text,
       onTap: onTap,
       onLongPress: onLongPress,

@@ -6,9 +6,13 @@ import 'package:kalimati/core/data/database/database_seeder.dart';
 import 'package:kalimati/core/router/app_router.dart';
 import 'package:responsive_framework/responsive_framework.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:media_kit/media_kit.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Initialize MediaKit for video playback
+  MediaKit.ensureInitialized();
 
   // Initialize sqflite for desktop platforms
   if (Platform.isWindows || Platform.isLinux) {
@@ -16,18 +20,16 @@ void main() async {
     databaseFactory = databaseFactoryFfi;
   }
 
+  // ProviderContainer holds all provider states outside the widget tree
+  // We create it manually to initialize the database before the app starts
   final container = ProviderContainer();
 
-  try {
-    await DatabaseSeeder.resetDatabase();
-    final database = await container.read(databaseProvider.future);
-    await DatabaseSeeder.seedDatabase(database);
+  // Reset and seed database before any widgets are created
+  await DatabaseSeeder.resetDatabase();
+  final db = await container.read(databaseProvider.future);
+  await DatabaseSeeder.seedDatabase(db);
 
-    debugPrint('Database initialized and seeded successfully');
-  } catch (e) {
-    debugPrint('Error initializing database: $e');
-  }
-
+  // UncontrolledProviderScope makes the container available to all widgets
   runApp(UncontrolledProviderScope(container: container, child: const MyApp()));
 }
 
